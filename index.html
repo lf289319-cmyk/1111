@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gerador de Etiquetas</title>
+  <!-- Tailwind CSS CDN for styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React and ReactDOM CDNs -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel for JSX compilation -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    /* Add Inter font */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+    body {
+        font-family: 'Inter', sans-serif;
+    }
+
+    /* Styles specific to printing */
+    .print-only {
+        display: none;
+    }
+    @media print {
+        .main-ui {
+            display: none !important;
+        }
+        .print-only {
+            display: block !important;
+        }
+        @page {
+            margin: 0;
+            size: auto;
+        }
+        .print-label {
+            width: 9.5cm; /* Example width for a label */
+            height: 3.5cm; /* Example height for a label */
+            border: 1px solid #000;
+            padding: 5px;
+            margin-bottom: 5px;
+            box-sizing: border-box;
+            page-break-inside: avoid;
+        }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+    const App = () => {
+      const [labels, setLabels] = useState([]);
+      const [popularName, setPopularName] = useState('');
+      const [scientificName, setScientificName] = useState('');
+      const [lot, setLot] = useState('');
+      const [date, setDate] = useState('');
+      const [isThinking, setIsThinking] = useState(false);
+
+      // Function to add a new label to the list
+      const addLabel = () => {
+        if (popularName || scientificName) {
+          setLabels([...labels, { popularName, scientificName, lot, date }]);
+          // Clear the form fields after adding
+          setPopularName('');
+          setScientificName('');
+          setLot('');
+          setDate('');
+        }
+      };
+
+      // Function to get a scientific name suggestion using the Gemini API
+      const getScientificName = async () => {
+        if (!popularName) return;
+
+        setIsThinking(true);
+        setScientificName('A procurar...');
+        
+        try {
+          const chatHistory = [];
+          const prompt = `For the popular name "${popularName}", what is the scientific name? Please provide only the scientific name, without any other text or explanation.`;
+          chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+          const payload = { contents: chatHistory };
+          const apiKey = "";
+          const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const result = await response.json();
+          
+          let suggestedName = '';
+          if (result.candidates && result.candidates.length > 0 &&
+              result.candidates[0].content && result.candidates[0].content.parts &&
+              result.candidates[0].content.parts.length > 0) {
+            suggestedName = result.candidates[0].content.parts[0].text;
+          }
+          
+          // Update the state with the suggested name
+          if (suggestedName && suggestedName.trim() !== '') {
+            setScientificName(suggestedName.trim());
+          } else {
+            setScientificName('Nome não encontrado. Tente novamente.');
+          }
+
+        } catch (error) {
+          console.error("Erro ao buscar nome científico:", error);
+          setScientificName('Erro ao buscar. Tente novamente.');
+        } finally {
+          setIsThinking(false);
+        }
+      };
+
+      // Function to handle printing
+      const handlePrint = () => {
+        // The print dialog should now open reliably
+        window.print();
+      };
+
+      return (
+        <>
+          {/* The main user interface, visible on screen but hidden on print */}
+          <div className="p-4 sm:p-8 space-y-8 bg-gray-100 min-h-screen font-inter main-ui">
+            <h1 className="text-3xl font-bold text-center text-gray-800">Gerador de Etiquetas</h1>
+            
+            {/* Input Form Section */}
+            <div className="bg-white p-6 rounded-lg shadow-lg">
+              <h2 className="text-2xl font-semibold mb-4 text-gray-700">Adicionar Nova Etiqueta</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input
+                  type="text"
+                  placeholder="Nome Popular"
+                  className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200 col-span-1"
+                  value={popularName}
+                  onChange={(e) => setPopularName(e.target.value)}
+                />
+                {/* Scientific name input and Gemini API button */}
+                <div className="flex space-x-2 col-span-1">
+                  <input
+                    type="text"
+                    placeholder="Nome Científico"
+                    className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200 flex-grow"
+                    value={scientificName}
+                    onChange={(e) => setScientificName(e.target.value)}
+                    disabled={isThinking}
+                  />
+                  <button
+                    onClick={getScientificName}
+                    className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition duration-300 transform hover:scale-105 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                    disabled={!popularName || isThinking}
+                  >
+                    {isThinking ? 'A procurar...' : 'Sugestão ✨'}
+                  </button>
+                </div>
+                
+                <input
+                  type="text"
+                  placeholder="Lote"
+                  className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200 col-span-1"
+                  value={lot}
+                  onChange={(e) => setLot(e.target.value)}
+                />
+                <input
+                  type="date"
+                  placeholder="Data"
+                  className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-200 col-span-1"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-center mt-6">
+                <button
+                  onClick={addLabel}
+                  className="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-8 rounded-full shadow-lg transition duration-300 transform hover:scale-105 disabled:bg-gray-400"
+                  disabled={!popularName && !scientificName}
+                >
+                  Adicionar Etiqueta
+                </button>
+              </div>
+            </div>
+            
+            {/* Label List Section */}
+            <div className="bg-white p-6 rounded-lg shadow-lg">
+              <h2 className="text-2xl font-semibold mb-4 text-gray-700">Etiquetas na Lista</h2>
+              {labels.length === 0 ? (
+                <p className="text-gray-500 text-center">Nenhuma etiqueta adicionada. Adicione uma etiqueta acima.</p>
+              ) : (
+                <ul className="space-y-4 max-h-64 overflow-y-auto">
+                  {labels.map((label, index) => (
+                    <li key={index} className="bg-gray-50 p-4 rounded-lg border-l-4 border-blue-500 shadow-sm">
+                      <p className="text-lg font-bold text-gray-800">{label.popularName}</p>
+                      <p className="text-sm italic text-gray-600">{label.scientificName}</p>
+                      <p className="text-sm text-gray-500">Lote: {label.lot}</p>
+                      <p className="text-sm text-gray-500">Data: {label.date}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {/* Print Button Section */}
+            <div className="flex justify-center mt-8">
+              <button
+                onClick={handlePrint}
+                className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-12 rounded-full shadow-xl transition duration-300 transform hover:scale-105 disabled:bg-gray-400"
+                disabled={labels.length === 0}
+              >
+                Gerar Impressão ({labels.length} etiquetas)
+              </button>
+            </div>
+          </div>
+
+          {/* The content to be printed, visible only when printing */}
+          <div className="p-4 sm:p-8 space-y-4 print-only">
+            {labels.map((label, index) => (
+              <div key={index} className="print-label p-4 border border-black rounded-md break-inside-avoid-page">
+                <p className="text-base font-bold text-black leading-tight">{label.popularName}</p>
+                <p className="text-sm italic text-gray-800 leading-tight">
+                  {label.scientificName && label.scientificName.trim() !== '' ? `${label.scientificName}` : ''}
+                </p>
+                <p className="text-xs text-gray-600 leading-tight">Lote: {label.lot}</p>
+                <p className="text-xs text-gray-600 leading-tight">Data: {label.date}</p>
+              </div>
+            ))}
+          </div>
+        </>
+      );
+    };
+
+    const container = document.getElementById('root');
+    const root = ReactDOM.createRoot(container);
+    root.render(React.createElement(App));
+  </script>
+
+</body>
+</html>
